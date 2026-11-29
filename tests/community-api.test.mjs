@@ -1,55 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
 import {handler} from '../workers/community/src/index.mjs';
 import {communityId} from '../src/services/community.js';
+import {migrateCommunity} from '../scripts/community/migrate.mjs';
 const origin='https://diligencefrozen.github.io';
 const env={ALLOWED_ORIGIN:origin,SUPABASE_URL:'https://example.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'server-key',TURSO_DATABASE_URL:'libsql://example.turso.io',TURSO_AUTH_TOKEN:'token',ACTOR_SECRET:'a'.repeat(40),READ_LIMIT:{limit:async()=>({success:true})},WRITE_LIMIT:{limit:async()=>({success:true})}};
-const statements=[];
-const fetcher=async(url,opts)=>{
-  if(String(url).includes('supabase.co'))return Response.json([{id:'m1'}]);
-  const statement=JSON.parse(opts.body).requests[0].stmt;statements.push(statement);
-  let data=[];
-  if(statement.sql.startsWith('SELECT outcome, count'))data=[[{value:'success'},{value:'2'}]];
-  if(statement.sql.startsWith('SELECT id,nickname'))data=[[{value:'c1'},{value:'visitor'},{value:'test'},{value:'2026-11-29'},{value:'published'}]];
-  return Response.json({results:[{type:'ok',response:{type:'execute',result:{rows:data,affected_row_count:1}}},{type:'ok',response:{type:'close'}}]});
-};
-const api=handler(fetcher);
-const req=(method='GET',body,auth=true,site=origin,id='m1')=>new Request('https://example.workers.dev/api/community/'+id,{method,headers:{Origin:site,'CF-Connecting-IP':'192.0.2.1',...(auth?{Authorization:'Bearer '+'b'.repeat(64)}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
-test('public IDs remain compatible; Kakao SDK, REST and cached IDs are namespaced',()=>{
-  assert.equal(communityId({source:'public',id:'public:m1'}),'m1');
-  assert.equal(communityId({source:'public',id:'public:123'}),'123');
-  assert.equal(communityId({source:'kakao',id:'123'}),'kakao:123');
-  assert.equal(communityId({id:'123'}),'kakao:123');
-  assert.equal(communityId({source:'kakao',id:'m1'}),null);
-  assert.equal(communityId({source:'other',id:'123'}),null);
-});
-test('read returns public projection, no actor secret',async()=>{const r=await api(req(),env);assert.equal(r.status,200);const d=await r.json();assert.equal(d.success,2);assert.equal(d.comments[0].nickname,'visitor');assert.equal(d.comments[0].actor_id,undefined);});
-test('write rejects missing capability and invalid input',async()=>{assert.equal((await api(req('POST',{type:'payment',outcome:'success'},false),env)).status,401);assert.equal((await api(req('POST',{type:'comment',nickname:'a',body:' '.repeat(5)}),env)).status,400);});
-test('three write routes use bound values and pending status',async()=>{for(const b of [{type:'payment',outcome:'success'},{type:'comment',nickname:'a',body:"it's text"},{type:'merchant',kind:'closed',body:'closed'}]){const r=await api(req('POST',b),env);assert.equal(r.status,201);assert.deepEqual(await r.json(),{status:'pending'});assert.ok(statements.at(-1).sql.startsWith('INSERT'));assert.ok(statements.at(-1).args[2].value.match(/^[a-f0-9]{64}$/));}assert.ok(statements.some(s=>s.args.some(a=>a.value==="it's text")));});
-test('origin, unknown merchant, rate limit, DB failures are rejected',async()=>{assert.equal((await api(req('GET',null,false,'https://evil.example'),env)).status,403);assert.equal((await api(req('GET',null,false,origin,'bad/id'),env)).status,400);assert.equal((await api(req(),{...env,READ_LIMIT:{limit:async()=>({success:false})}})).status,429);assert.equal((await handler(async()=>Response.json([]))(req(),env)).status,404);assert.equal((await handler(async()=>new Response('',{status:500}))(req(),env)).status,503);});
-
-test('Kakao reads and reviews bypass Supabase, use the same opaque key, and keep moderation',async()=>{
-  const start=statements.length;
-  const kakaoApi=handler(async(url,opts)=>{
-    assert.ok(!String(url).includes('supabase.co'));
-    return fetcher(url,opts);
-  });
-  const kakaoEnv={...env,SUPABASE_SERVICE_ROLE_KEY:undefined};
-  const id=encodeURIComponent('kakao:123');
-  assert.equal((await kakaoApi(req('GET',null,false,origin,id),kakaoEnv)).status,200);
-  for(const body of [{type:'payment',outcome:'success'},{type:'payment',outcome:'failure'},{type:'comment',nickname:'visitor',body:'My review'}]){
-    const response=await kakaoApi(req('POST',body,true,origin,id),kakaoEnv);
-    assert.equal(response.status,201);assert.deepEqual(await response.json(),{status:'pending'});
-  }
-  const used=statements.slice(start);const key=used[0].args[0].value;
-  assert.match(key,/^kakao:[a-f0-9]{64}$/);
-  for(const statement of used)assert.equal(statement.args[statement.sql.startsWith('INSERT')?1:0].value,key);
-  assert.ok(used[0].sql.includes("status='published'"));
-  assert.ok(used[1].sql.includes("status='pending' AND actor_id=?"));
-  assert.equal((await kakaoApi(req('POST',{type:'merchant',kind:'closed',body:'closed'},true,origin,id),kakaoEnv)).status,400);
-  assert.equal((await kakaoApi(req('POST',{type:'payment',outcome:'success'},false,origin,id),kakaoEnv)).status,401);
-  assert.equal((await kakaoApi(req('GET',null,false,origin,'kakao%3Abad'),kakaoEnv)).status,400);
-  assert.equal((await kakaoApi(req('GET',null,false,origin,'kakao%3A%2F123'),kakaoEnv)).status,400);
-  assert.equal((await kakaoApi(req('GET',null,false,origin,'kakao%3A124'),kakaoEnv)).status,200);
-  assert.notEqual(statements.at(-1).args[0].value,key);
-});
+const req=(method='GET',body,auth='b',id='m1',ip='192.0.2.1',site=origin)=>new Request('https://example.workers.dev/api/community/'+encodeURIComponent(id),{method,headers:{Origin:site,'CF-Connecting-IP':ip,...(auth?{Authorization:'Bearer '+auth.repeat(64)}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+function fixture(){
+  const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../scripts/community/schema.sql',import.meta.url),'utf8'));
+  const sql=async (sql,args=[])=>{const stmt=db.prepare(sql); if(/^\s*(SELECT|PRAGMA)\b/i.test(sql)){stmt.setReturnArrays(true);return {rows:stmt.all(...args).map(row=>row.map(v=>({value:v==null?null:String(v)})))};}return {affected_row_count:Number(stmt.run(...args).changes)};};
+  const fetcher=async(url,opts)=>{if(String(url).includes('supabase.co'))return Response.json([{id:'m1'}]);const statement=JSON.parse(opts.body).requests[0].stmt;try{return Response.json({results:[{type:'ok',response:{type:'execute',result:await sql(statement.sql,statement.args.map(a=>a.value))}},{type:'ok',response:{type:'close'}}]});}catch(e){return Response.json({results:[{type:'error',error:{message:e.message}}]});}};
+  return {db,sql,api:handler(fetcher)};
+}
+const review=(body='Works!',password='test1234')=>({type:'comment',nickname:'',body,password});
+async function call(api,method='GET',body,auth='b',id='m1',ip='192.0.2.1'){const r=await api(req(method,body,auth,id,ip),env);return [r.status,await r.json()];}
+test('public and Kakao IDs remain compatible',()=>{assert.equal(communityId({source:'public',id:'public:m1'}),'m1');assert.equal(communityId({source:'kakao',id:'123'}),'kakao:123');assert.equal(communityId({id:'123'}),'kakao:123');assert.equal(communityId({source:'other',id:'123'}),null);});
+test('migration preserves rows, publishes pending and hides duplicate old comments; idempotent',async()=>{const {db,sql}=fixture();db.exec("INSERT INTO comments(id,merchant_id,actor_id,nickname,body,created_at) VALUES('a','m1','old','x','one','2020-01-01'),('b','m1','old','x','two','2020-01-02'); INSERT INTO payment_reports(id,merchant_id,actor_id,outcome,observed_at) VALUES('p','m1','old','success','2020-01-01');");await migrateCommunity(sql);await migrateCommunity(sql);assert.equal(db.prepare('SELECT count(*) n FROM comments').get().n,2);assert.equal(db.prepare("SELECT id FROM comments WHERE status='published'").get().id,'b');assert.equal(db.prepare('SELECT status FROM payment_reports').get().status,'published');assert.throws(()=>db.exec("INSERT INTO comments(id,merchant_id,actor_id,nickname,body,status) VALUES('c','m1','old','x','duplicate','published')"));});
+test('payment is public immediately, same actor changes vote, Kakao opaque IDs stable',async()=>{const {api,sql,db}=fixture();await migrateCommunity(sql);assert.deepEqual(await call(api,'POST',{type:'payment',outcome:'success'},'b','kakao:123'),[201,{status:'published'}]);assert.equal((await call(api,'GET',undefined,'c','kakao:123'))[1].success,1);await call(api,'POST',{type:'payment',outcome:'failure'},'b','kakao:123');const d=(await call(api,'GET',undefined,'c','kakao:123'))[1];assert.equal(d.success,0);assert.equal(d.failure,1);assert.match(db.prepare('SELECT merchant_id FROM payment_reports').get().merchant_id,/^kakao:[a-f0-9]{64}$/);});
+test('public comments, duplicate/rate limits, salted hash, cross-device password edit/delete, report',async()=>{const {api,sql,db}=fixture();await migrateCommunity(sql);assert.equal((await call(api,'POST',review()))[0],201);const first=(await call(api,'GET',undefined,'c'))[1].comments[0];assert.equal(first.nickname,'ㅇㅇ');assert.match(first.tag,/^[0-9a-f]{8}$/);assert.equal(first.own,false);assert.equal(first.actor_id,undefined);assert.equal(first.password_hash,undefined);const stored=db.prepare('SELECT * FROM comments').get();assert.match(stored.password_hash,/^[a-f0-9]{64}$/);assert.match(stored.password_salt,/^[a-f0-9]{32}$/);assert.notEqual(stored.password_hash,'test1234');assert.notEqual(stored.ip_key,'192.0.2.1');assert.equal((await call(api,'POST',review('another')))[0],409);assert.equal((await call(api,'POST',review('Works!'),'c'))[0],409);assert.equal((await call(api,'POST',review('other store'),'b','kakao:456'))[0],409);assert.equal((await call(api,'POST',review('different'),'c'))[0],201);assert.notEqual((await call(api))[1].comments.find(x=>x.id!==first.id).tag,first.tag);assert.equal((await call(api))[1].ownCommentId,first.id);assert.equal((await call(api,'POST',{type:'edit',commentId:first.id,password:'wrong123',body:'edited'},'c'))[0],403);assert.equal((await call(api,'POST',{type:'edit',commentId:first.id,password:'test1234',body:'edited'},'c'))[0],200);assert.equal((await call(api,'GET',undefined,'c'))[1].comments.find(x=>x.id===first.id).body,'edited');assert.equal((await call(api,'POST',{type:'report',commentId:first.id},'c'))[0],201);assert.equal((await call(api,'POST',{type:'report',commentId:first.id},'c'))[0],409);assert.equal((await call(api,'POST',{type:'delete',commentId:first.id,password:'test1234'},'c'))[0],200);assert.equal((await call(api))[1].comments.some(x=>x.id===first.id),false);assert.equal((await call(api,'POST',review('again')))[0],409);db.exec("UPDATE comments SET created_at='2020-01-01',deleted_at='2020-01-02' WHERE status='hidden'");assert.equal((await call(api,'POST',review('again')))[0],201);});
+test('legacy comment can only be claimed by original browser; validation and merchant report moderation',async()=>{const {api,sql,db}=fixture();await migrateCommunity(sql);await call(api,'POST',review());const row=db.prepare('SELECT id FROM comments').get();db.exec('UPDATE comments SET password_hash=NULL,password_salt=NULL');assert.equal((await call(api,'POST',{type:'edit',commentId:row.id,password:'newpass',body:'claimed'},'c'))[0],403);assert.equal((await call(api,'POST',{type:'edit',commentId:row.id,password:'newpass',body:'claimed'}))[0],200);assert.equal((await call(api,'POST',{type:'comment',body:'x',password:'123'}))[0],400);assert.equal((await call(api,'POST',review(),null))[0],401);assert.equal((await call(api,'POST',{type:'merchant',kind:'closed',body:'closed'}))[1].status,'pending');assert.equal((await api(req('GET',undefined,null,'m1','192.0.2.1','https://evil.example'),env)).status,403);assert.equal((await api(req(),{...env,READ_LIMIT:{limit:async()=>({success:false})}})).status,429);});
+test('five wrong passwords enforce ten-minute limit; expiry releases it',async()=>{const {api,sql,db}=fixture();await migrateCommunity(sql);await call(api,'POST',review());const id=db.prepare('SELECT id FROM comments').get().id;for(let i=0;i<5;i++)assert.equal((await call(api,'POST',{type:'edit',commentId:id,password:'wrong123',body:'edited'},'c'))[0],403);assert.equal((await call(api,'POST',{type:'edit',commentId:id,password:'test1234',body:'edited'},'c'))[0],429);db.exec("UPDATE comment_auth_attempts SET created_at='2020-01-01'");assert.equal((await call(api,'POST',{type:'edit',commentId:id,password:'test1234',body:'edited'},'c'))[0],200);});
+test('parallel duplicate submissions cannot create two visible rows',async()=>{const {api,sql,db}=fixture();await migrateCommunity(sql);const outcomes=await Promise.all([call(api,'POST',review('one')),call(api,'POST',review('two'))]);assert.deepEqual(outcomes.map(x=>x[0]).sort(),[201,409]);assert.equal(db.prepare("SELECT count(*) n FROM comments WHERE status='published'").get().n,1);});

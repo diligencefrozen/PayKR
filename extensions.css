@@ -472,3 +472,6 @@ body[data-page-type='online'] > footer.wrap {
 .paykr-community :disabled { opacity: .58; cursor: not-allowed; }
 .paykr-community .community-notice { background: var(--tint,#edf3fc); border-radius: 8px; padding: 12px; font-size: .85rem; line-height: 1.55; }
 .paykr-community .community-unavailable { display: grid; gap: .6rem; }
+
+/* Keep authored review form hidden after a successful one-per-store post. */
+.paykr-community [hidden]{display:none!important}

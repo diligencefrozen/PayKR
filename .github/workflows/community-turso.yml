@@ -3,12 +3,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'init creates tables; check reads schema only'
+        description: 'init creates/migrates tables; check verifies; prune removes expired abuse keys'
         type: choice
-        options: [init, check]
+        options: [init, check, prune]
         default: check
   schedule:
-    - cron: '41 3 * * *' # 12:41 KST, read only
+    - cron: '41 3 * * *' # 12:41 KST, expired abuse-key cleanup
 permissions:
   contents: read
 concurrency:
@@ -27,5 +27,5 @@ jobs:
         env:
           TURSO_DATABASE_URL: ${{ vars.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
-          MODE: ${{ inputs.mode || 'check' }}
+          MODE: ${{ inputs.mode || 'prune' }}
         run: node scripts/community/setup.mjs "$MODE"

@@ -451,27 +451,58 @@ body[data-page-type='online'] > footer.wrap {
 .seo-resources { padding: .75rem 1rem; font-size: .85rem; line-height: 1.65; overflow-wrap: anywhere; }
 .seo-resources a { color: var(--accent, #164d89); text-decoration: underline; text-underline-offset: .15em; }
 
-/* Community: independent of the map layout, uses inherited light/dark colors. */
-.paykr-community{margin-block:1rem;padding-block:1rem;border-top:1px solid currentColor;overflow-wrap:anywhere}
-.paykr-community h3{margin:.75rem 0 .4rem;font-size:1rem}
-.paykr-community p{margin:.45rem 0}
-.paykr-community-actions{display:flex;gap:.5rem;flex-wrap:wrap}
-.paykr-community-actions button{flex:1;min-width:8rem}
-.paykr-community form{display:grid;gap:.5rem;margin:.5rem 0}
-.paykr-community input,.paykr-community textarea,.paykr-community select{font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:.4rem;padding:.5rem;min-width:0;width:100%;box-sizing:border-box}
-.paykr-community textarea{min-height:5rem;resize:vertical}
-.paykr-community button{min-height:2.5rem;white-space:normal}
-.paykr-community-list article{padding:.7rem 0;border-bottom:1px solid currentColor}
-.paykr-community-list small{display:block;opacity:.8}
-.paykr-community-list p{white-space:pre-wrap}
-
-/* Independent merchant detail and clear section hierarchy. */
-.detail-actions a { flex: 1 1 auto; justify-content: center; padding: 8px; border: 1px solid var(--line,#dbe2e6); border-radius: 8px; text-decoration: none; font-size: .85rem; }
-.paykr-community { border-color: var(--line,#dbe2e6); }
-.paykr-community input,.paykr-community textarea,.paykr-community select { border-color: var(--line,#dbe2e6); }
-.paykr-community :disabled { opacity: .58; cursor: not-allowed; }
-.paykr-community .community-notice { background: var(--tint,#edf3fc); border-radius: 8px; padding: 12px; font-size: .85rem; line-height: 1.55; }
-.paykr-community .community-unavailable { display: grid; gap: .6rem; }
-
-/* Keep authored review form hidden after a successful one-per-store post. */
+/* PayKR community: restrained, Instagram-like threaded comments. */
+.paykr-community{margin-block:1rem;padding-block:1rem;border-top:1px solid var(--line,#e5e7eb);overflow-wrap:anywhere;color:var(--text,inherit)}
+.paykr-community h3{margin:.65rem 0 .35rem;font-size:1rem;font-weight:700;letter-spacing:-.02em}
+.paykr-community p{margin:.35rem 0}
 .paykr-community [hidden]{display:none!important}
+.paykr-community button{font:inherit;cursor:pointer}
+.paykr-community :disabled{opacity:.5;cursor:not-allowed}
+.paykr-community .community-intro,.paykr-community .community-field-hint{color:var(--muted,#737373);font-size:.82rem;line-height:1.5}
+.paykr-community .community-question{font-size:.9rem;font-weight:650}
+.paykr-community .community-payment-actions{display:grid;grid-template-columns:1fr 1fr;gap:.55rem;margin:.65rem 0}
+.paykr-community .community-payment-button{min-height:2.8rem;padding:.55rem .75rem;border:1px solid var(--line,#e5e7eb);border-radius:8px;background:transparent;color:inherit;font-weight:650}
+.paykr-community .community-payment-button.is-selected{border-color:var(--accent,#2457a6);background:var(--tint,#eef4ff);color:var(--accent,#2457a6)}
+.paykr-community .community-counts{color:var(--muted,#737373);font-size:.82rem}
+.paykr-community .community-status{min-height:1.2em;font-size:.82rem;color:var(--accent,#2457a6)}
+.paykr-community .community-list-header{display:flex;align-items:center;gap:.5rem;margin-top:1.35rem;padding-bottom:.55rem;border-bottom:1px solid var(--line,#e5e7eb)}
+.paykr-community .community-list-header h3{margin:0}
+.paykr-community .community-comment-count{font-size:.82rem;color:var(--muted,#737373)}
+.paykr-community .community-sort{display:flex;gap:.75rem;margin-left:auto}
+.paykr-community .community-sort-button,.paykr-community .community-text-button,.paykr-community .community-more-button{padding:.2rem 0;border:0;background:transparent;color:var(--muted,#737373);font-size:.78rem;font-weight:600}
+.paykr-community .community-sort-button.is-active{color:var(--text,#171717)}
+.paykr-community .paykr-community-list{padding-block:.25rem}
+.paykr-community .community-comment{display:grid;grid-template-columns:2rem minmax(0,1fr);column-gap:.65rem;padding:.8rem 0 0}
+.paykr-community .community-avatar{display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:var(--tint,#f1f3f5);color:var(--muted,#555);font-size:.8rem;font-weight:700}
+.paykr-community .community-comment-content{min-width:0}
+.paykr-community .community-comment-header{display:flex;align-items:center;gap:.5rem;min-height:1.35rem}
+.paykr-community .community-comment-author{font-size:.84rem;font-weight:700;line-height:1.35}
+.paykr-community .community-comment-ip{font-size:.69rem;color:var(--muted,#8a8a8a);font-variant-numeric:tabular-nums;white-space:nowrap}
+.paykr-community .community-comment-time{font-size:.72rem;color:var(--muted,#8a8a8a);white-space:nowrap}
+.paykr-community .community-like-group{display:flex;align-items:center;gap:.18rem;margin-left:auto}
+.paykr-community .community-heart{width:1.6rem;height:1.6rem;padding:0;border:0;background:transparent;color:var(--text,#222);font-size:1.25rem;line-height:1}
+.paykr-community .community-heart[aria-pressed="true"]{color:#e5484d}
+.paykr-community .community-like-count{min-width:.6rem;color:var(--muted,#737373);font-size:.72rem;text-align:center}
+.paykr-community .community-comment-body{margin:.15rem 0 .3rem;font-size:.88rem;line-height:1.48;white-space:pre-wrap;overflow-wrap:anywhere}
+.paykr-community .community-comment-actions{display:flex;align-items:center;gap:.8rem;min-height:1.35rem;position:relative}
+.paykr-community .community-comment-menu{position:absolute;z-index:2;right:0;top:1.5rem;display:grid;gap:.25rem;min-width:6rem;padding:.45rem .65rem;background:var(--surface,#fff);border:1px solid var(--line,#e5e7eb);border-radius:8px;box-shadow:0 4px 16px #00000012}
+.paykr-community .community-comment-menu button{text-align:left}
+.paykr-community .community-delete-text,.paykr-community .community-delete-button{color:#c43d45}
+.paykr-community .community-replies{grid-column:2;min-width:0;margin-left:.25rem;padding-left:.65rem;border-left:1px solid var(--line,#e5e7eb)}
+.paykr-community .community-comment-depth-3{padding-top:.55rem}
+.paykr-community .community-reply-host,.paykr-community .community-edit-host{min-width:0}
+.paykr-community .community-review-form,.paykr-community .community-inline-form{display:grid;gap:.55rem;margin:.8rem 0 0}
+.paykr-community .community-review-form{padding-top:.75rem;border-top:1px solid var(--line,#e5e7eb)}
+.paykr-community .community-credentials{display:grid;grid-template-columns:1fr 1fr;gap:.55rem;min-width:0}
+.paykr-community input,.paykr-community textarea{width:100%;min-width:0;box-sizing:border-box;padding:.62rem .7rem;border:1px solid var(--line,#dfe3e8);border-radius:7px;background:var(--surface,#fff);color:inherit;font:inherit;font-size:.84rem}
+.paykr-community textarea{min-height:4.6rem;resize:vertical;line-height:1.45}
+.paykr-community input:focus,.paykr-community textarea:focus{outline:2px solid color-mix(in srgb,var(--accent,#2457a6) 24%,transparent);border-color:var(--accent,#2457a6)}
+.paykr-community .community-submit-button{justify-self:end;min-width:4.5rem;padding:.48rem .9rem;border:0;border-radius:7px;background:var(--text,#171717);color:var(--surface,#fff);font-size:.82rem;font-weight:650}
+.paykr-community .community-form-actions{display:flex;align-items:center;gap:.8rem}
+.paykr-community .community-empty{padding:1rem 0;color:var(--muted,#737373);font-size:.85rem;text-align:center}
+@media(max-width:480px){
+  .paykr-community .community-comment{grid-template-columns:1.8rem minmax(0,1fr);column-gap:.5rem}
+  .paykr-community .community-avatar{width:1.8rem;height:1.8rem}
+  .paykr-community .community-credentials{gap:.4rem}
+  .paykr-community input,.paykr-community textarea{padding:.58rem .55rem}
+}

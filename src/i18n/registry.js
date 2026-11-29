@@ -60,6 +60,8 @@ export function localizedPagePath(path, lang) {
 export function pageLink(path) {
   const url = new URL(localizedPagePath(path, current), location.href);
   if (url.origin !== location.origin) throw new TypeError('Expected a same-origin page link');
+  // English has no dedicated locale path; keep it explicit across app navigation.
+  if (current === 'en') url.searchParams.set('lang', 'en');
   if (new URLSearchParams(location.search).get('adpreview') === '1') url.searchParams.set('adpreview', '1');
   return url.href;
 }
@@ -115,8 +117,12 @@ export async function setLocale(tag, { persist = true } = {}) {
     const alternate = document.querySelector('link[hreflang="' + current + '"]');
     if (alternate) {
       const target = new URL(alternate.href);
-      if (target.origin === url.origin) url.pathname = target.pathname;
-      url.searchParams.delete('lang');
+      if (target.origin === url.origin) {
+        url.pathname = target.pathname;
+        // The default English path is also the automatic-language entry.
+        if (current === 'en') url.searchParams.set('lang', 'en');
+        else url.searchParams.delete('lang');
+      } else url.searchParams.set('lang', current);
     } else url.searchParams.set('lang', current);
     history.replaceState(history.state, '', url);
   }
@@ -137,7 +143,14 @@ export async function initLocale() {
   let saved;
   try { saved = localStorage.getItem('paykr-language'); } catch { /* The URL and browser preferences still work. */ }
   const explicit = new URLSearchParams(location.search).get('lang');
-  const requested = negotiateLocale(explicit || document.documentElement.dataset?.entryLocale, saved, navigator.languages?.length ? navigator.languages : [navigator.language]);
+  const entryLocale = canonicalLocale(document.documentElement.dataset?.entryLocale);
+  // Unsuffixed English HTML is the SEO fallback, not an explicit language choice.
+  // Dedicated localized pages still take precedence over stored/browser preferences.
+  const requested = negotiateLocale(
+    canonicalLocale(explicit) || (entryLocale === 'en' ? null : entryLocale),
+    saved,
+    navigator.languages?.length ? navigator.languages : [navigator.language],
+  );
   window.PayKRI18n = { t, get language() { return current; }, getLocale, setLocale, pageLink, translatedText, applyI18n };
   try { return await setLocale(requested, { persist: false }); }
   catch (error) {

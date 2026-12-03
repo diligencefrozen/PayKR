@@ -20,15 +20,16 @@ async function passwordHash(password,salt,secret){
 function sameHash(a,b){if(typeof a!=='string'||a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;}
 const normalized = text => text.normalize('NFKC').replace(/\s+/g,' ').trim().toLowerCase();
 function publicIpPrefix(ip){
-  const value=String(ip||'').trim().toLowerCase();
-  const v4=value.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if(v4){
-    const octets=v4.slice(1).map(Number);
-    if(octets.some(part=>!Number.isInteger(part)||part<0||part>255))return '';
-    return `${octets[0]}.${octets[1]}`;
+  let value=String(ip||'').trim().toLowerCase();
+  if(value.includes('.')){
+    const colon=value.lastIndexOf(':');
+    const tail=value.slice(colon+1);
+    if(!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(tail))return '';
+    const [a,b,c,d]=tail.split('.').map(Number);
+    if([a,b,c,d].some(part=>part>255))return '';
+    if(colon===-1)return `${a}.${b}`;
+    value=value.slice(0,colon+1)+((a<<8)|b).toString(16)+':'+((c<<8)|d).toString(16);
   }
-  const mapped=value.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
-  if(mapped)return publicIpPrefix(mapped[1]);
   if(!value.includes(':'))return '';
   const halves=value.split('::');
   if(halves.length>2)return '';
@@ -38,7 +39,10 @@ function publicIpPrefix(ip){
   if((halves.length===1&&missing!==0)||(halves.length===2&&missing<1))return '';
   const groups=[...left,...Array(Math.max(0,missing)).fill('0'),...right];
   if(groups.length!==8||groups.some(group=>!/^[0-9a-f]{1,4}$/.test(group)))return '';
-  const prefix=groups.slice(0,3).map(group=>parseInt(group,16).toString(16));
+  const segments=groups.map(group=>parseInt(group,16));
+  if(segments.slice(0,5).every(group=>group===0)&&segments[5]===0xffff)
+    return `${segments[6]>>8}.${segments[6]&255}`;
+  const prefix=segments.slice(0,3).map(group=>group.toString(16));
   return prefix.every(group=>group==='0')?'::':prefix.join(':');
 }
 async function exists(env,id,fetcher) {

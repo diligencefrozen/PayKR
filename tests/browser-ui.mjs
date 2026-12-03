@@ -181,7 +181,7 @@ await withBrowser(async (browser, base) => {
   await page.locator('#marker-dialog[open] h2').waitFor();
   assert.equal((await page.locator('#marker-dialog').boundingBox()).height, 844);
   assert(await page.locator('#marker-detail a[href="https://place.map.kakao.com/123"]').isVisible());
-  await page.locator('#marker-dialog form button').click();
+  await page.locator('#marker-dialog > form[method="dialog"] button').click();
   assert(await page.locator('#marker-dialog').isHidden());
   await page.locator('#source-switch').click();
   await page.locator('#results .badge.brand_listed').first().waitFor();
@@ -235,9 +235,18 @@ await withBrowser(async (browser, base) => {
   await page.locator('#search-input-mobile').press('Enter');
   await page.locator('.search-result-item').filter({ hasText: '<img' }).first().waitFor();
   assert.equal(await page.locator('#results img[src="x"]').count(), 0);
-  await page.evaluate(()=>fixture.map.events.dragstart());
+  await page.evaluate(() => {
+    fixture.map.events.dragstart();
+    fixture.calls.length = 0;
+  });
+  const areaCenter = await page.evaluate(() => fixture.map.center.lat);
   await page.locator('#area').click();
-  await page.waitForFunction(() => fixture.calls.at(-1).bounded);
+  assert.equal(await page.locator('#search-input-mobile').inputValue(), '');
+  assert.equal(await page.evaluate(() => fixture.map.center.lat), areaCenter);
+  await page.waitForFunction(names => {
+    const requested = new Set(fixture.calls.filter(call => call.bounded).map(call => call.keyword));
+    return names.every(name => requested.has(name));
+  }, expected);
   await page.locator('#sheet-toggle').click();
   assert.equal(await page.locator('#sheet-toggle').getAttribute('aria-expanded'), 'false');
   await page.locator('#sheet-toggle').click();
@@ -403,7 +412,9 @@ await withBrowser(async (browser, base) => {
     assert.equal(mapBox.width, width);
     if (width > 768)
       assert(await view.evaluate(() => document.querySelector('.top-nav').getBoundingClientRect().right <= document.querySelector('.header-actions').getBoundingClientRect().left));
-    assert.deepEqual(await search.boundingBox(), directoryBox, 'map/directory search position at ' + width);
+    const mapSearch = await search.boundingBox();
+    const mapWidth = width > 768 ? (await view.locator('#sidebar').boundingBox()).width : directoryBox.width;
+    assert.deepEqual(mapSearch, { ...directoryBox, width: mapWidth }, 'map/directory search position at ' + width);
     await view.locator(nav + ' [data-page="./online.html"]').click();
     await view.locator('#directory[data-ready]').waitFor();
   }
@@ -412,6 +423,40 @@ await withBrowser(async (browser, base) => {
   await view.locator('#phrases').waitFor();
   assert.deepEqual(errors, []);
   await fallback.close();
+  const narrow = await browser.newContext({ viewport: { width: 320, height: 640 }, serviceWorkers: 'block' });
+  await narrow.route('**/*', route => {
+    const url = route.request().url();
+    if (url === base + 'src/config/community.js') return route.fulfill({
+      contentType: 'text/javascript',
+      body: 'export const communityConfig = ' + JSON.stringify({ siteBase: base, apiBase: 'https://example.test' }),
+    });
+    if (url.startsWith(base)) return route.continue();
+    if (url.includes('/api/community/')) return route.fulfill({ json: {
+      success: 0, failure: 0, commentCount: 1,
+      comments: [{
+        id: 'test-comment', depth: 1, nickname: 'W'.repeat(40), ipPrefix: '2001:db8:abcd',
+        body: 'Browser layout fixture', createdAt: new Date().toISOString(),
+      }],
+    } });
+    return route.abort();
+  });
+  const reviewPage = await narrow.newPage();
+  await reviewPage.goto(base + 'guide.html?lang=en');
+  await reviewPage.evaluate(async () => {
+    const { renderCommunityPanel } = await import('./src/views/community.js');
+    const host = document.createElement('aside');
+    host.style.width = '240px';
+    host.append(renderCommunityPanel({ id: '123' }));
+    document.querySelector('main').prepend(host);
+  });
+  const prefix = reviewPage.getByText('2001:db8:abcd', { exact: true });
+  await prefix.waitFor();
+  assert(await prefix.evaluate(node => {
+    const header = node.closest('.community-comment-header').getBoundingClientRect();
+    const text = node.getBoundingClientRect();
+    return text.left >= header.left && text.right <= header.right;
+  }));
+  await narrow.close();
   console.log(
     'PASS: browser map SDK mock, late GPS, safe text, evidence, locale switching, map/list selection, sheet, category/filter, bounded area retry, singleton chat and directory filters; SDK/CDN failure, localized URLs, dark mode and responsive viewports',
   );

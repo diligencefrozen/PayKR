@@ -475,8 +475,8 @@ body[data-page-type='online'] > footer.wrap {
 .paykr-community .community-comment{display:grid;grid-template-columns:2rem minmax(0,1fr);column-gap:.65rem;padding:.8rem 0 0}
 .paykr-community .community-avatar{display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:var(--tint,#f1f3f5);color:var(--muted,#555);font-size:.8rem;font-weight:700}
 .paykr-community .community-comment-content{min-width:0}
-.paykr-community .community-comment-header{display:flex;align-items:center;gap:.5rem;min-height:1.35rem}
-.paykr-community .community-comment-author{font-size:.84rem;font-weight:700;line-height:1.35}
+.paykr-community .community-comment-header{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .5rem;min-height:1.35rem}
+.paykr-community .community-comment-author{min-width:0;max-width:100%;overflow-wrap:anywhere;font-size:.84rem;font-weight:700;line-height:1.35}
 .paykr-community .community-comment-ip{font-size:.69rem;color:var(--muted,#8a8a8a);font-variant-numeric:tabular-nums;white-space:nowrap}
 .paykr-community .community-comment-time{font-size:.72rem;color:var(--muted,#8a8a8a);white-space:nowrap}
 .paykr-community .community-like-group{display:flex;align-items:center;gap:.18rem;margin-left:auto}

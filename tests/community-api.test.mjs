@@ -121,8 +121,27 @@ test('threaded replies stop at depth three and can be liked/unliked',async()=>{
   assert.equal((await call(api,'POST',{type:'delete',commentId:root.id,password:'test1234'},'e'))[0],200);
   const afterDelete=(await call(api,'GET',undefined,'z'))[1];
   assert.equal(afterDelete.comments.find(x=>x.id===root.id).deleted,true);
+  assert.equal(afterDelete.comments.find(x=>x.id===root.id).ipPrefix,'');
   assert(afterDelete.comments.some(x=>x.id===firstReply.id));
   assert.equal((await call(api,'POST',{...review('Reply to deleted root'),type:'reply',parentId:root.id},'f'))[0],404);
+});
+
+test('mixed IPv6 and equivalent mapped IPv4 forms retain only the public network prefix',async()=>{
+  const {api,sql}=fixture();await migrateCommunity(sql);
+  const examples=[
+    ['::ffff:192.0.2.1','192.0'],
+    ['0:0:0:0:0:ffff:192.0.2.1','192.0'],
+    ['::ffff:c000:201','192.0'],
+    ['2001:db8:abcd::192.0.2.1','2001:db8:abcd'],
+    ['2001:db8:abcd::999.0.2.1',''],
+  ];
+  for(const [index,[ip,prefix]] of examples.entries()){
+    const body='Address form '+index;
+    assert.equal((await call(api,'POST',review(body),'abcdef'[index],'m1',ip))[0],201);
+    const data=(await call(api,'GET',undefined,'f'))[1];
+    assert.equal(data.comments.find(comment=>comment.body===body).ipPrefix,prefix);
+    assert(!JSON.stringify(data).includes(ip));
+  }
 });
 
 test('multiple comments per browser are allowed with rate limits; password protects edit/delete',async()=>{

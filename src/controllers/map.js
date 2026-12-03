@@ -434,7 +434,16 @@ export function mapController({ provider, search, catalog, ads, report }) {
     explored();
   };
   $('place-clear').onclick = closeDetail;
-  $('area').onclick = () => { supersedeLocation(); directoryMode = false; sheet(true); run({ area: true, fullArea: category === 'all' && !inputTerm }); };
+  $('area').onclick = () => {
+    supersedeLocation();
+    directoryMode = false;
+    category = 'all';
+    inputTerm = '';
+    brandContext = null;
+    chrome.sync('');
+    sheet(true);
+    run({ area: true, fullArea: true });
+  };
   $('retry-map').onclick = start;
   $('retry-search').onclick = () => run({ nearby: nearbyMode, fullArea: fullAreaMode });
 

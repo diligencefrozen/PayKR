@@ -341,6 +341,7 @@ if (process.argv.includes('--browser')) {
     });
     assert(urls.every((url) => url.startsWith(base) && !new URL(url).search));
     assert(urls.includes(base + 'guide.html') && urls.includes(base + 'offline.html'));
+    assert(urls.includes(base + 'brands.ko.html') && urls.includes(base + 'seo.css'));
     await context.setOffline(true);
     let response = await page.goto(base + 'offline.html?lang=ko');
     assert(response.fromServiceWorker());
@@ -352,6 +353,9 @@ if (process.argv.includes('--browser')) {
     response = await page.goto(base + 'terms.html');
     assert(response.fromServiceWorker());
     assert.equal(await page.locator('h2[id^="article-"]').count(), 17);
+    response = await page.goto(base + 'brands.ko.html');
+    assert(response.fromServiceWorker());
+    assert.equal(await page.locator('html').getAttribute('lang'), 'ko');
     response = await page.goto(base + 'guide.html?lang=zh-Hant');
     assert(response.fromServiceWorker());
     await page.waitForFunction(() => document.documentElement.lang === 'zh-Hant');

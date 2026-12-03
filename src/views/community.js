@@ -20,6 +20,9 @@ const words={
     reported:'신고가 접수되었습니다.',error:'연결할 수 없습니다. 잠시 후 다시 시도해 주세요.',
     invalid:'매장 식별 정보를 확인할 수 없어 제보를 등록할 수 없습니다.',
     unconfigured:'제보 서비스 연결을 준비 중입니다.',rate:'요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
+    officialOnly:'결제 제보는 운영 사이트에서 할 수 있습니다.',
+    openOfficial:'운영 사이트에서 매장 찾기',
+    paymentSavedRefreshFailed:'결제 제보는 저장되었습니다. 최신 집계는 이 화면을 다시 열어 확인해 주세요.',
     storage:'브라우저 저장소를 허용해야 댓글을 작성할 수 있습니다.',
     badPassword:'비밀번호가 올바르지 않습니다.',invalidPassword:'닉네임은 1~40자, 비밀번호는 6~64자로 입력해 주세요.',
     duplicate:'같은 내용이 이미 등록되었거나 작성 제한에 도달했습니다. 잠시 후 다시 시도해 주세요.',
@@ -31,6 +34,9 @@ const words={
   },
   en:{
     title:'Share a payment experience',intro:'Have you used Apple Pay at this store? Share what happened.',
+    officialOnly:'You can submit payment reports on the live PayKR site.',
+    openOfficial:'Find this store on PayKR',
+    paymentSavedRefreshFailed:'Your report was saved. Reopen this store to see the updated totals.',
     question:'Payment result',success:'Payment succeeded',failure:'Payment failed',counts:'Community reports',
     paymentHint:'One report per store from this browser. Choose again to update your result.',
     comments:'Comments',commentIntro:'Share your visit experience with other visitors.',
@@ -93,8 +99,19 @@ function sortTree(items,mode){
 export function renderCommunityPanel(record){
   const lang=getLocale()==='ko'?'ko':'en',w=words[lang];
   const box=el('section',undefined,'paykr-community');
-  const id=communityId(record),available=Boolean(id&&communityConfig.apiBase);
+  const id=communityId(record);
+  const site=new URL(communityConfig.siteBase);
+  const wrongOrigin=Boolean(id&&communityConfig.apiBase&&site.origin!==location.origin);
+  const available=Boolean(id&&communityConfig.apiBase&&!wrongOrigin);
   box.append(el('h3',w.title),el('p',w.intro,'community-intro'));
+  if(wrongOrigin){
+    if(record.name)site.searchParams.set('q',record.name);
+    site.searchParams.set('lang',getLocale());
+    const open=el('a',w.openOfficial);
+    open.href=site.href;
+    box.append(el('p',w.officialOnly,'community-notice'),open);
+    return box;
+  }
   if(!available)box.append(el('p',id?w.unconfigured:w.invalid,'community-notice'));
 
   const status=el('p',undefined,'community-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
@@ -109,7 +126,13 @@ export function renderCommunityPanel(record){
     busy=true;box.setAttribute('aria-busy','true');updateControls();
     try{
       const data=await communityRequest(id,payload);
-      if(payload.type==='payment')status.textContent=data.status==='published'?w.paymentPublished:w.error;
+      if(payload.type==='payment'){
+        if(data.status!=='published'){status.textContent=w.error;return;}
+        updatePaymentSelection({outcome:payload.outcome});
+        status.textContent=w.paymentPublished;
+        if(!await load({keepStatus:true}))status.textContent=w.paymentSavedRefreshFailed;
+        return;
+      }
       else if(payload.type==='comment')status.textContent=w.commentPublished;
       else if(payload.type==='reply')status.textContent=w.replyPublished;
       else if(payload.type==='edit')status.textContent=w.updated;
@@ -247,7 +270,7 @@ export function renderCommunityPanel(record){
     if(!tree.length)commentList.append(el('p',w.empty,'community-empty'));
     else tree.forEach(item=>commentList.append(renderItem(item)));
   }
-  async function load(){
+  async function load({keepStatus=false}={}){
     if(!available)return;
     const v=++revision;
     try{
@@ -257,7 +280,11 @@ export function renderCommunityPanel(record){
       currentComments=Array.isArray(data.comments)?data.comments:[];
       commentCount.textContent=String(data.commentCount??currentComments.filter(item=>!item.deleted).length);
       renderComments();updateControls();
-    }catch(e){if(v===revision){result.textContent=w.error;failure(e);}}
+      return true;
+    }catch(e){
+      if(v===revision&&!keepStatus){result.textContent=w.error;failure(e);}
+      return false;
+    }
   }
 
   box.append(el('p',w.question,'community-question'),actions,el('small',w.paymentHint,'community-field-hint'),result,el('small',w.disclaimer,'community-field-hint'),status);

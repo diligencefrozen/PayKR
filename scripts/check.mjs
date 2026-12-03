@@ -11,6 +11,7 @@ const jobs = [
 if (process.argv.includes('--browser')) {
   jobs.push(
     ['tests/browser-ui.mjs', ...process.argv.slice(2).filter((v) => v === '--screenshots')],
+    ['tests/payment-report-browser.mjs'],
     ['tests/storage-browser.mjs'],
     ['tests/pwa.test.mjs', '--browser'],
   );
